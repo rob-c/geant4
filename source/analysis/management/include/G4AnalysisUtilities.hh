@@ -86,23 +86,35 @@ size_t GetOutputId(const G4String& outputName, G4bool warn = true);
 G4String GetOutputName(G4AnalysisOutput outputType);
 
 // Get short hnType from the tools object
+//
+// Computed once per histogram type and cached: the result only depends on HT,
+// but this is called on every histogram fill (through G4THnToolsManager::Fill,
+// which passes "Fill"+GetHnType<HT>() as a label for a warning it almost never
+// emits). Building it fresh cost HT::s_class() -- a heap allocation for an
+// 18-character type name -- plus an rfind and four small-string temporaries per
+// fill, which showed up as 0.5% of samples in an EM calorimeter profile. The
+// cached reference is immutable and C++11 local-static initialisation is
+// thread-safe, so sharing it across worker threads is safe.
 template <typename HT>
-G4String GetHnType()
+const G4String& GetHnType()
 {
-  // tools::histo::h1d etc.
-  G4String hnTypeLong = HT::s_class();
+  static const G4String shortType = []() -> G4String {
+    // tools::histo::h1d etc.
+    G4String hnTypeLong = HT::s_class();
 
-  // tools::histo::h1d -> h1 etc.
-  std::size_t lastColon = hnTypeLong.rfind(":");
-  if (lastColon != G4String::npos && lastColon + 1 < hnTypeLong.length()) {
-    G4String potentialType = hnTypeLong.substr(lastColon + 1);
-    if (potentialType.length() >= 2 &&
-        (potentialType.substr(0, 1) == "h" || potentialType.substr(0, 1) == "p")) {
-      return potentialType.substr(0, 2);
+    // tools::histo::h1d -> h1 etc.
+    std::size_t lastColon = hnTypeLong.rfind(":");
+    if (lastColon != G4String::npos && lastColon + 1 < hnTypeLong.length()) {
+      G4String potentialType = hnTypeLong.substr(lastColon + 1);
+      if (potentialType.length() >= 2 &&
+          (potentialType.substr(0, 1) == "h" || potentialType.substr(0, 1) == "p")) {
+        return potentialType.substr(0, 2);
+      }
     }
-  }
-  G4cerr << "Warning: Could not extract short hnType for " << hnTypeLong << G4endl;
-  return "";
+    G4cerr << "Warning: Could not extract short hnType for " << hnTypeLong << G4endl;
+    return "";
+  }();
+  return shortType;
 }
 
 template <typename HT>
