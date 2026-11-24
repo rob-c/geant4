@@ -68,12 +68,12 @@ G4AtomicTransitionManager::~G4AtomicTransitionManager()
   delete augerData;
  
   for (auto const & pos : shellTable) {
-    std::vector<G4AtomicShell*> vec = pos.second;
+    const std::vector<G4AtomicShell*>& vec = pos.second;
     for (auto const & p : vec) { delete p; }
   }
  
   for (auto const & ppos : transitionTable) {
-    std::vector<G4FluoTransition*> vec = ppos.second;
+    const std::vector<G4FluoTransition*>& vec = ppos.second;
     for (auto const & p : vec) { delete p; }
   }   
 }
@@ -86,7 +86,7 @@ G4AtomicTransitionManager::Shell(G4int Z, std::size_t shellIndex) const
   
   if (pos!= shellTable.end())
     {
-      std::vector<G4AtomicShell*> v = (*pos).second;
+      const std::vector<G4AtomicShell*>& v = (*pos).second;
       if (shellIndex < v.size()) { return v[shellIndex]; }
 
       else 
@@ -125,7 +125,7 @@ G4AtomicTransitionManager::ReachableShell(G4int Z, std::size_t shellIndex) const
   auto pos = transitionTable.find(Z);
   if (pos!= transitionTable.end())
     {
-      std::vector<G4FluoTransition*> v = (*pos).second;      
+      const std::vector<G4FluoTransition*>& v = (*pos).second;      
       if (shellIndex < v.size()) { return(v[shellIndex]); }
 
       else {
@@ -215,12 +215,12 @@ G4double G4AtomicTransitionManager::TotalRadiativeTransitionProbability(
 
   if (pos!= transitionTable.end())
     {
-      std::vector<G4FluoTransition*> v = (*pos).second;
+      const std::vector<G4FluoTransition*>& v = (*pos).second;
       
       if (shellIndex < v.size())
 	{
 	  G4FluoTransition* transition = v[shellIndex];
-	  G4DataVector transProb = transition->TransitionProbabilities();
+	  const G4DataVector& transProb = transition->TransitionProbabilities();
 	
 	  for (std::size_t j=0; j<transProb.size(); ++j) 
 	    {
