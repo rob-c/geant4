@@ -29,6 +29,7 @@
 #include "G4AutoLock.hh"
 #include "G4TaskRunManagerKernel.hh"
 #include "G4UImanager.hh"
+#include "Randomize.hh"
 #include "G4VUserActionInitialization.hh"
 #include "G4VUserPhysicsList.hh"
 #include "G4WorkerRunManager.hh"
@@ -100,7 +101,11 @@ void G4UserTaskThreadInitialization::SetupRNGEngine(const CLHEP::HepRandomEngine
     retRNG = new CLHEP::RanshiEngine;
 
   if (retRNG != nullptr)
+  {
     G4Random::setTheEngine(retRNG);
+    // The per-thread engine cache must not survive an engine swap.
+    G4RandomDetail::InvalidateEngineCache();
+  }
   else {
     // Does a new method, such as aNewRng->newEngine() exist to clone it ?
     G4ExceptionDescription msg;
