@@ -39,6 +39,7 @@
 #include <CLHEP/Random/RandGaussQ.h>
 #include <CLHEP/Random/RandGeneral.h>
 #include <CLHEP/Random/RandPoissonQ.h>
+#include <cstdlib>
 
 #define G4RandStat CLHEP::HepStat
 #define G4RandFlat CLHEP::RandFlat
@@ -88,6 +89,34 @@ inline void InvalidateEngineCache()
   theCachedEngine = nullptr;
 }
 
+// --- ceiling oracles ------------------------------------------------------
+//
+// These make one cost centre deliberately free so its maximum possible worth
+// can be MEASURED rather than argued from a profile's sample shares. They are
+// enabled by environment variable, are off by default, and are NOT physics
+// preserving: the values they return are cheap stand-ins. Use them only to
+// bound what a subsystem could ever be worth, never for a speedup claim.
+//
+//   G4OPT_ORACLE_RNG=1   replace every uniform draw with a 2-instruction PRNG
+//
+// The difference in retired instructions per event between a normal run and an
+// oracle run is the total cost of that subsystem including its access path, so
+// 1/(1 - share) is the ceiling on any optimisation of it.
+inline bool OracleEnabled(const char* name)
+{
+  static const bool on = (std::getenv(name) != nullptr);
+  return on;
+}
+
+inline double OracleUniform()
+{
+  static thread_local unsigned long long s = 0x9E3779B97F4A7C15ull;
+  s ^= s << 13;
+  s ^= s >> 7;
+  s ^= s << 17;
+  return static_cast<double>(s >> 11) * 0x1.0p-53;
+}
+
 inline CLHEP::HepRandomEngine* Engine()
 {
   CLHEP::HepRandomEngine* engine = theCachedEngine;
@@ -125,11 +154,20 @@ struct RandomAccess : CLHEP::HepRandom
     InvalidateEngineCache();
   }
 };
+
+inline double Uniform()
+{
+  if (OracleEnabled("G4OPT_ORACLE_RNG")) {
+    return OracleUniform();
+  }
+  return Engine()->flat();
+}
 }  // namespace G4RandomDetail
 
 #define G4Random G4RandomDetail::RandomAccess
 
-#define G4UniformRand() (G4RandomDetail::Engine()->flat())
+
+#define G4UniformRand() (G4RandomDetail::Uniform())
 
 
 #endif  // randomize_h
