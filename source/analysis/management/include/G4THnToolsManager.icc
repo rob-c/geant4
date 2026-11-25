@@ -176,6 +176,12 @@ template <unsigned int DIM, typename HT>
 G4bool G4THnToolsManager<DIM, HT>::Fill(G4int id, 
   std::array<G4double, DIM> value, G4double weight)
 {
+  // Ceiling oracle: G4OPT_ORACLE_ANALYSIS makes every fill free, bounding what
+  // all analysis work in an application can be worth. Off by default and not
+  // physics preserving (histograms stay empty).
+  if (G4Analysis::G4AnalysisOracleEnabled()) {
+    return true;
+  }
   auto [ht, info] = GetTHnInFunction(id, "Fill"+ GetHnType<HT>(), true, false);
 
   if (ht == nullptr) {

@@ -34,6 +34,7 @@
 
 #include <vector>
 #include <memory>
+#include <cstdlib>
 #include <string_view>
 
 // Enumeration for definition of available output types
@@ -84,6 +85,16 @@ void Tokenize(const G4String& line, std::vector<G4String>& tokens);
 G4AnalysisOutput GetOutput(const G4String& outputName, G4bool warn = true);
 size_t GetOutputId(const G4String& outputName, G4bool warn = true);
 G4String GetOutputName(G4AnalysisOutput outputType);
+
+// Ceiling oracle. With G4OPT_ORACLE_ANALYSIS set, every histogram fill is a
+// no-op, which bounds what all analysis work in an application can be worth.
+// Off by default and NOT physics preserving (histograms come out empty); it
+// exists to measure a ceiling, never to claim a speedup.
+inline bool G4AnalysisOracleEnabled()
+{
+  static const bool on = (std::getenv("G4OPT_ORACLE_ANALYSIS") != nullptr);
+  return on;
+}
 
 // Get short hnType from the tools object
 //
