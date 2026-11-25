@@ -49,6 +49,7 @@
 //....oooOO0OOooo........oooOO0OOooo........oooOO0OOooo........oooOO0OOooo....
 //....oooOO0OOooo........oooOO0OOooo........oooOO0OOooo........oooOO0OOooo....
 
+#include "G4Oracle.hh"
 #include "G4VEnergyLossProcess.hh"
 #include "G4PhysicalConstants.hh"
 #include "G4SystemOfUnits.hh"
@@ -978,6 +979,17 @@ void G4VEnergyLossProcess::FillSecondariesAlongStep(G4double wt)
 G4VParticleChange* G4VEnergyLossProcess::PostStepDoIt(const G4Track& track,
                                                       const G4Step& step)
 {
+  // Ceiling oracle: G4OPT_ORACLE_EM makes every EM discrete interaction free --
+  // no energy loss sampling and no secondaries. This bounds everything caused by
+  // EM sampling (the model call plus all downstream tracking of the secondaries
+  // it would have produced), not merely the model call. Off by default and NOT
+  // physics preserving.
+  if (G4Oracle::EmSamplingFree()) {
+    theNumberOfInteractionLengthLeft = -1.0;
+    mfpKinEnergy = DBL_MAX;
+    fParticleChange.InitializeForPostStep(track);
+    return &fParticleChange;
+  }
   // clear number of interaction lengths in any case
   theNumberOfInteractionLengthLeft = -1.0;
   mfpKinEnergy = DBL_MAX;

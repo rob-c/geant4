@@ -44,6 +44,7 @@
 //....oooOO0OOooo........oooOO0OOooo........oooOO0OOooo........oooOO0OOooo....
 //....oooOO0OOooo........oooOO0OOooo........oooOO0OOooo........oooOO0OOooo....
 
+#include "G4Oracle.hh"
 #include "G4VEmProcess.hh"
 #include "G4PhysicalConstants.hh"
 #include "G4SystemOfUnits.hh"
@@ -477,6 +478,15 @@ G4VParticleChange* G4VEmProcess::PostStepDoIt(const G4Track& track,
   mfpKinEnergy = DBL_MAX;
 
   fParticleChange.InitializeForPostStep(track);
+
+  // Ceiling oracle: G4OPT_ORACLE_EM skips EM discrete sampling entirely, so the
+  // energy deposited and the secondaries produced by every EM process become
+  // free. This bounds "everything caused by EM sampling" -- model calls plus all
+  // the downstream tracking of the secondaries they would have made -- not just
+  // the model call itself. Off by default and NOT physics preserving.
+  if (G4Oracle::EmSamplingFree()) {
+    return &fParticleChange;
+  }
 
   // Do not make anything if particle is stopped, the annihilation then
   // should be performed by the AtRestDoIt!
