@@ -19,6 +19,10 @@ inline bool Enabled(const char* name)
 // G4OPT_ORACLE_EM: every G4VEmProcess/G4VEnergyLossProcess PostStepDoIt returns
 // without sampling, removing discrete EM energy loss and secondary production.
 inline bool EmSamplingFree() { return Enabled("G4OPT_ORACLE_EM"); }
+
+// G4OPT_ORACLE_NAV: G4Navigator::ComputeStep accepts the proposed step instead
+// of doing a voxel search. Navigation becomes free; tracking survives.
+inline bool NavFree() { return Enabled("G4OPT_ORACLE_NAV"); }
 }  // namespace G4Oracle
 
 #endif

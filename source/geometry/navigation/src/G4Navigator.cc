@@ -32,6 +32,7 @@
 
 #include <iomanip>
 
+#include "G4Oracle.hh"
 #include "G4Navigator.hh"
 #include "G4ios.hh"
 #include "G4SystemOfUnits.hh"
@@ -753,6 +754,16 @@ G4double G4Navigator::ComputeStep( const G4ThreeVector& pGlobalpoint,
                                    const G4double pCurrentProposedStepLength,
                                          G4double& pNewSafety)
 {
+  // Ceiling oracle: G4OPT_ORACLE_NAV skips the voxel search and simply accepts
+  // the proposed step, so geometry queries become free while tracks still move
+  // and are still limited by physics. This bounds the cost of NAVIGATION, not of
+  // tracking: unlike the EM oracle the workload survives, which is what makes
+  // the number meaningful. It is not physics preserving -- tracks no longer stop
+  // at volume boundaries -- so check the step counts before believing the bound.
+  if (G4Oracle::NavFree()) {
+    pNewSafety = 0.0;
+    return pCurrentProposedStepLength;
+  }
 #ifdef G4DEBUG_NAVIGATION
   static G4ThreadLocal G4int sNavCScalls = 0;
   ++sNavCScalls;
