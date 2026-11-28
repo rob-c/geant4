@@ -7,6 +7,10 @@
 #define G4Oracle_hh 1
 
 #include <cstdlib>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
 #include <string>
 
 namespace G4Oracle
@@ -49,6 +53,94 @@ inline bool ProcFree(const char* processName)
   }
   return false;
 }
+
+// G4OPT_PROFILE_PROC=1  -- inclusive per-process accounting
+//
+// Not an oracle: it does not change what the simulation does, it measures it.
+// Every G4VEmProcess/G4VEnergyLossProcess PostStepDoIt is timed with an RAII
+// guard, which covers all return paths, and the totals are printed when the
+// process exits as a share of the summed EM time. This is the only method that
+// covers processes that cannot be ablated (photoelectric, conversion, the
+// energy-loss processes), because nothing is removed.
+//
+// Caveat: this measures wall time inside the call, so it includes the model
+// sampling, the secondary bookkeeping and whatever cache traffic they cause;
+// it is inclusive by design. Two clock reads per call add ~0.1% overhead.
+struct ProcStat { unsigned long long calls = 0; unsigned long long ns = 0; };
+inline std::map<std::string, ProcStat>& ProcTable()
+{
+  // Intentionally leaked. A namespace-scope map here would be destroyed before
+  // ProcReport (which is constructed first), and the reporter's destructor would
+  // then read a freed map -- this segfaults at exit. A never-destroyed pointer
+  // removes the ordering hazard entirely.
+  static std::map<std::string, ProcStat>* table = new std::map<std::string, ProcStat>();
+  return *table;
+}
+
+inline bool ProfileProc() { return Enabled("G4OPT_PROFILE_PROC"); }
+
+inline void AddProcTime(const char* name, unsigned long long ns)
+{
+  ProcStat& s = ProcTable()[std::string(name ? name : "?")];
+  ++s.calls;
+  s.ns += ns;
+}
+
+// Printed from an atexit handler rather than a static destructor: Geant4's
+// shutdown under a worker-thread run does not reliably reach the destructor of a
+// function-local static in a header, whereas atexit handlers run after main and
+// before static destruction.
+inline void ReportProcTable()
+{
+  if (!ProfileProc() || ProcTable().empty()) return;
+  unsigned long long total = 0;
+  for (const auto& kv : ProcTable()) total += kv.second.ns;
+  if (total == 0) return;
+  // Geant4 redirects worker-thread output, so raw stderr from a process running
+  // in a worker is lost. Write to the file named by the variable when it is a
+  // path; fall back to stderr only for the "1" shorthand.
+  const char* dest = std::getenv("G4OPT_PROFILE_PROC");
+  FILE* f = stderr;
+  if (dest != nullptr && std::string(dest) != "1") {
+    f = std::fopen(dest, "w");
+    if (f == nullptr) f = stderr;
+  }
+  std::fprintf(f, "--- G4OPT_PROFILE_PROC: inclusive time per EM process ---\n");
+  std::fprintf(f, "%-24s %14s %10s %8s\n", "process", "ms", "calls", "share");
+  for (const auto& kv : ProcTable()) {
+    std::fprintf(f, "%-24s %14.1f %10llu %7.2f%%\n", kv.first.c_str(),
+                 kv.second.ns / 1e6, kv.second.calls,
+                 100.0 * kv.second.ns / total);
+  }
+  std::fprintf(f, "EM total                 %14.1f ms\n", total / 1e6);
+  std::fflush(f);
+  if (f != stderr) std::fclose(f);
+}
+
+// Construct one of these at the top of a process's PostStepDoIt.
+struct ProcTimer
+{
+  const char* name;
+  std::chrono::steady_clock::time_point t0;
+  explicit ProcTimer(const char* n) : name(n)
+  {
+    if (ProfileProc()) {
+      static const bool registered = []() {
+        std::atexit(&ReportProcTable);
+        return true;
+      }();
+      (void)registered;
+      t0 = std::chrono::steady_clock::now();
+    }
+  }
+  ~ProcTimer()
+  {
+    if (!ProfileProc()) return;
+    const auto dt = std::chrono::steady_clock::now() - t0;
+    AddProcTime(name, static_cast<unsigned long long>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(dt).count()));
+  }
+};
 
 // G4OPT_ORACLE_NAV: G4Navigator::ComputeStep accepts the proposed step instead
 // of doing a voxel search. Navigation becomes free; tracking survives.

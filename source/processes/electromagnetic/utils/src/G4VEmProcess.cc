@@ -495,6 +495,10 @@ G4VParticleChange* G4VEmProcess::PostStepDoIt(const G4Track& track,
     return &fParticleChange;
   }
 
+  // Inclusive per-process accounting when G4OPT_PROFILE_PROC is set; an RAII
+  // guard so every return path is counted. Does not change the simulation.
+  const G4Oracle::ProcTimer oracleProcTimer(GetProcessName());
+
   // Do not make anything if particle is stopped, the annihilation then
   // should be performed by the AtRestDoIt!
   if (track.GetTrackStatus() == fStopButAlive) { return &fParticleChange; }

@@ -997,6 +997,8 @@ G4VParticleChange* G4VEnergyLossProcess::PostStepDoIt(const G4Track& track,
     fParticleChange.InitializeForPostStep(track);
     return &fParticleChange;
   }
+  // Inclusive per-process accounting, see G4VEmProcess::PostStepDoIt.
+  const G4Oracle::ProcTimer oracleProcTimer(GetProcessName());
   // clear number of interaction lengths in any case
   theNumberOfInteractionLengthLeft = -1.0;
   mfpKinEnergy = DBL_MAX;
