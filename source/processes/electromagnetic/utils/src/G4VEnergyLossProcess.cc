@@ -990,6 +990,13 @@ G4VParticleChange* G4VEnergyLossProcess::PostStepDoIt(const G4Track& track,
     fParticleChange.InitializeForPostStep(track);
     return &fParticleChange;
   }
+  // Per-process ceiling oracle, see G4VEmProcess::PostStepDoIt.
+  if (G4Oracle::ProcFree(GetProcessName())) {
+    theNumberOfInteractionLengthLeft = -1.0;
+    mfpKinEnergy = DBL_MAX;
+    fParticleChange.InitializeForPostStep(track);
+    return &fParticleChange;
+  }
   // clear number of interaction lengths in any case
   theNumberOfInteractionLengthLeft = -1.0;
   mfpKinEnergy = DBL_MAX;

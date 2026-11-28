@@ -488,6 +488,13 @@ G4VParticleChange* G4VEmProcess::PostStepDoIt(const G4Track& track,
     return &fParticleChange;
   }
 
+  // Per-process ceiling oracle: same early-out, but only for the named process.
+  // One process is a small fraction of the work, so the step and secondary
+  // counts barely move and this IS a valid bound on optimising that process.
+  if (G4Oracle::ProcFree(GetProcessName())) {
+    return &fParticleChange;
+  }
+
   // Do not make anything if particle is stopped, the annihilation then
   // should be performed by the AtRestDoIt!
   if (track.GetTrackStatus() == fStopButAlive) { return &fParticleChange; }
