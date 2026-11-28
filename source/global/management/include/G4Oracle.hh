@@ -143,28 +143,48 @@ inline void ReportProcTable()
   if (f != stderr) std::fclose(f);
 }
 
-// Construct one of these at the top of a process's PostStepDoIt.
+// Construct one of these at the top of a process's PostStepDoIt. When the
+// guard is used at step granularity (millions of calls) the clock reads dominate
+// the measurement, so only every Nth construction actually reads the clock and
+// the result is scaled by N. That is an unbiased estimate of mean per-call cost
+// and costs ~2 ns instead of ~60 ns per call. G4OPT_PROFILE_STRIDE sets N.
 struct ProcTimer
 {
   const char* name;
+  bool active = false;
   std::chrono::steady_clock::time_point t0;
+
+  static unsigned long long Stride()
+  {
+    static const unsigned long long s = []() {
+      const char* e = std::getenv("G4OPT_PROFILE_STRIDE");
+      return e ? std::strtoull(e, nullptr, 10) : 1ull;
+    }();
+    return s ? s : 1ull;
+  }
+
   explicit ProcTimer(const char* n) : name(n)
   {
     if (ProfileProc()) {
-      static const bool registered = []() {
-        std::atexit(&ReportProcTable);
-        return true;
-      }();
-      (void)registered;
-      t0 = std::chrono::steady_clock::now();
+      static unsigned long long tick = 0;
+      const unsigned long long stride = Stride();
+      if (++tick % stride == 0) {
+        static const bool registered = []() {
+          std::atexit(&ReportProcTable);
+          return true;
+        }();
+        (void)registered;
+        active = true;
+        t0 = std::chrono::steady_clock::now();
+      }
     }
   }
   ~ProcTimer()
   {
-    if (!ProfileProc()) return;
+    if (!active) return;
     const auto dt = std::chrono::steady_clock::now() - t0;
     AddProcTime(name, static_cast<unsigned long long>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(dt).count()));
+        std::chrono::duration_cast<std::chrono::nanoseconds>(dt).count()) * Stride());
   }
 };
 
