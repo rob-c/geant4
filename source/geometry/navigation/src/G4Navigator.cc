@@ -764,6 +764,8 @@ G4double G4Navigator::ComputeStep( const G4ThreeVector& pGlobalpoint,
     pNewSafety = 0.0;
     return pCurrentProposedStepLength;
   }
+  // Inclusive share of the voxel search; measured, not ablated.
+  const G4Oracle::ProcTimer oracleNavStep("nav:ComputeStep");
 #ifdef G4DEBUG_NAVIGATION
   static G4ThreadLocal G4int sNavCScalls = 0;
   ++sNavCScalls;

@@ -31,6 +31,7 @@
 //     Takashi Sasaki (e-mail: Takashi.Sasaki@kek.jp)
 // --------------------------------------------------------------------
 
+#include "G4Oracle.hh"
 #include "G4SteppingManager.hh"
 
 #include "G4ForceCondition.hh"
@@ -443,6 +444,9 @@ void G4SteppingManager::GetProcessNumber()
 void G4SteppingManager::DefinePhysicalStepLength()
 /////////////////////////////////////////////////////////
 {
+  // Inclusive share of the GPIL dispatch (all AlongStep/PostStep step limits).
+  // Measured, not ablated: nothing about the simulation changes.
+  const G4Oracle::ProcTimer oracleStepGpil("step:GPIL");
   // ReSet the counter etc.
   //
   PhysicalStep = DBL_MAX;  // Initialize by a huge number
@@ -716,6 +720,7 @@ void G4SteppingManager::InvokeAtRestDoItProcs()
 void G4SteppingManager::InvokeAlongStepDoItProcs()
 /////////////////////////////////////////////////////////
 {
+  const G4Oracle::ProcTimer oracleStepAlong("step:AlongStepDoIt");
   // If the current Step is defined by a 'ExclusivelyForced'
   // PostStepDoIt, then don't invoke any AlongStepDoIt
   //
@@ -767,6 +772,7 @@ void G4SteppingManager::InvokeAlongStepDoItProcs()
 void G4SteppingManager::InvokePostStepDoItProcs()
 ////////////////////////////////////////////////////////
 {
+  const G4Oracle::ProcTimer oracleStepPost("step:PostStepDoIt");
   // Invoke the specified discrete processes
   //
   for (std::size_t np = 0; np < MAXofPostStepLoops; ++np) {

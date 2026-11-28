@@ -33,7 +33,11 @@ inline bool Enabled(const char* name)
 
 // G4OPT_ORACLE_EM: every G4VEmProcess/G4VEnergyLossProcess PostStepDoIt returns
 // without sampling, removing discrete EM energy loss and secondary production.
-inline bool EmSamplingFree() { return Enabled("G4OPT_ORACLE_EM"); }
+inline bool EmSamplingFree()
+{
+  static const bool on = (std::getenv("G4OPT_ORACLE_EM") != nullptr);
+  return on;
+}
 
 // G4OPT_ORACLE_PROC=<name>[,<name>...]  or  "all"
 //
@@ -77,21 +81,33 @@ inline bool ProcFree(const char* processName)
 // sampling, the secondary bookkeeping and whatever cache traffic they cause;
 // it is inclusive by design. Two clock reads per call add ~0.1% overhead.
 struct ProcStat { unsigned long long calls = 0; unsigned long long ns = 0; };
-inline std::map<std::string, ProcStat>& ProcTable()
+// Keyed on the name pointer, not std::string: ProcTimer runs once per step, and
+// constructing a string for the map lookup millions of times dominated the cost
+// (it turned a 30 s run into 10 minutes). The names passed in are string
+// literals, so the pointer is a stable identity. Leaked on purpose -- no
+// destruction-order hazard at exit.
+using ProcMap = std::map<const char*, ProcStat>;
+inline ProcMap& ProcTable()
 {
-  // Intentionally leaked. A namespace-scope map here would be destroyed before
-  // ProcReport (which is constructed first), and the reporter's destructor would
-  // then read a freed map -- this segfaults at exit. A never-destroyed pointer
-  // removes the ordering hazard entirely.
-  static std::map<std::string, ProcStat>* table = new std::map<std::string, ProcStat>();
+  static ProcMap* table = new ProcMap();
   return *table;
 }
 
-inline bool ProfileProc() { return Enabled("G4OPT_PROFILE_PROC"); }
+inline bool ProfileProc()
+{
+  // Own static, not a shared cache: these run once per step, so it must be both
+  // correct and a single load.
+  static const bool on = (std::getenv("G4OPT_PROFILE_PROC") != nullptr);
+  return on;
+}
 
 inline void AddProcTime(const char* name, unsigned long long ns)
 {
-  ProcStat& s = ProcTable()[std::string(name ? name : "?")];
+  // Straight into the global table. The key is the literal pointer, so this is a
+  // pointer comparison, not a string construction -- ProcTimer runs once per
+  // step and a std::string here turned a 30 s run into 10 minutes. Single
+  // threaded only, which is what these measurements are.
+  ProcStat& s = ProcTable()[name];
   ++s.calls;
   s.ns += ns;
 }
@@ -118,7 +134,7 @@ inline void ReportProcTable()
   std::fprintf(f, "--- G4OPT_PROFILE_PROC: inclusive time per EM process ---\n");
   std::fprintf(f, "%-24s %14s %10s %8s\n", "process", "ms", "calls", "share");
   for (const auto& kv : ProcTable()) {
-    std::fprintf(f, "%-24s %14.1f %10llu %7.2f%%\n", kv.first.c_str(),
+    std::fprintf(f, "%-24s %14.1f %10llu %7.2f%%\n", kv.first,
                  kv.second.ns / 1e6, kv.second.calls,
                  100.0 * kv.second.ns / total);
   }
@@ -134,19 +150,6 @@ struct ProcTimer
   std::chrono::steady_clock::time_point t0;
   explicit ProcTimer(const char* n) : name(n)
   {
-    // Unconditional diagnostic, before the ProfileProc() test: it proves the
-    // constructor runs at all. If this file never appears, the guard is not
-    // reached; if it appears but the report does not, the problem is ProfileProc
-    // or the atexit path instead.
-    if (const char* d = std::getenv("G4OPT_PROFILE_PROC")) {
-      if (std::string(d) != "1") {
-        if (FILE* m = std::fopen(d, "a")) {
-          std::fprintf(m, "ctor %s profileProc=%d\n", name ? name : "?",
-                       static_cast<int>(ProfileProc()));
-          std::fclose(m);
-        }
-      }
-    }
     if (ProfileProc()) {
       static const bool registered = []() {
         std::atexit(&ReportProcTable);
@@ -167,7 +170,11 @@ struct ProcTimer
 
 // G4OPT_ORACLE_NAV: G4Navigator::ComputeStep accepts the proposed step instead
 // of doing a voxel search. Navigation becomes free; tracking survives.
-inline bool NavFree() { return Enabled("G4OPT_ORACLE_NAV"); }
+inline bool NavFree()
+{
+  static const bool on = (std::getenv("G4OPT_ORACLE_NAV") != nullptr);
+  return on;
+}
 }  // namespace G4Oracle
 
 #endif
