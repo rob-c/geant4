@@ -17,7 +17,17 @@ namespace G4Oracle
 {
 inline bool Enabled(const char* name)
 {
-  static const bool on = (std::getenv(name) != nullptr);
+  // Cache per NAME, not per function. A single function-local static here would
+  // be shared by every oracle query -- EmSamplingFree() and ProfileProc() are
+  // called from the same translation unit, so whichever ran first decided the
+  // answer for both, and G4OPT_PROFILE_PROC silently read as unset. Keyed on the
+  // name, and the map is leaked so there is no destruction-order hazard.
+  static std::map<std::string, bool>* cache = new std::map<std::string, bool>();
+  const std::string key(name ? name : "");
+  auto it = cache->find(key);
+  if (it != cache->end()) return it->second;
+  const bool on = (std::getenv(key.c_str()) != nullptr);
+  (*cache)[key] = on;
   return on;
 }
 
@@ -124,6 +134,19 @@ struct ProcTimer
   std::chrono::steady_clock::time_point t0;
   explicit ProcTimer(const char* n) : name(n)
   {
+    // Unconditional diagnostic, before the ProfileProc() test: it proves the
+    // constructor runs at all. If this file never appears, the guard is not
+    // reached; if it appears but the report does not, the problem is ProfileProc
+    // or the atexit path instead.
+    if (const char* d = std::getenv("G4OPT_PROFILE_PROC")) {
+      if (std::string(d) != "1") {
+        if (FILE* m = std::fopen(d, "a")) {
+          std::fprintf(m, "ctor %s profileProc=%d\n", name ? name : "?",
+                       static_cast<int>(ProfileProc()));
+          std::fclose(m);
+        }
+      }
+    }
     if (ProfileProc()) {
       static const bool registered = []() {
         std::atexit(&ReportProcTable);
