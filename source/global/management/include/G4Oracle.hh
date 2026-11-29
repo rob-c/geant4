@@ -163,9 +163,22 @@ struct ProcTimer
     return s ? s : 1ull;
   }
 
+  static const char* Only()
+  {
+    static const char* o = std::getenv("G4OPT_PROFILE_ONLY");
+    return o;
+  }
+
   explicit ProcTimer(const char* n) : name(n)
   {
     if (ProfileProc()) {
+      // Nested phases cannot be summed: each is sampled from an independent
+      // subset and scaled by the stride, so their total can exceed wall time
+      // (measured: 6217 ms attributed inside a 5020 ms run). Activating ONE
+      // timer per run removes the nesting entirely, and then the total must be
+      // <= wall time or the measurement is wrong.
+      const char* only = Only();
+      if (only != nullptr && std::string(only) != n) return;
       static unsigned long long tick = 0;
       const unsigned long long stride = Stride();
       if (++tick % stride == 0) {
