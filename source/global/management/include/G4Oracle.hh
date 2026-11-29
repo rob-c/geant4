@@ -153,15 +153,19 @@ struct ProcTimer
 {
   const char* name;
   bool active = false;
-  // Thread CPU time, not wall: on a loaded host wall clock (and even in-call
-  // wall) is dominated by cache contention from other processes, which is what
-  // made step:GPIL swing between 35% and 83%. CLOCK_THREAD_CPUTIME_ID excludes
-  // time the thread spends descheduled.
+  // Wall clock, deliberately. CLOCK_THREAD_CPUTIME_ID was tried to cancel load
+  // sensitivity and gave 1-6% MAD, but it inflated by ~7x (navigation read 24%
+  // against 3.3% by wall, and three phases summed to 154%): macOS resolves thread
+  // CPU time far too coarsely for a few-hundred-nanosecond body, so every sample
+  // quantises upward. Wall clock has nanosecond resolution; the load sensitivity
+  // has to be beaten with paired repeats instead. "Time a block of K calls" does
+  // NOT work either -- the interval between two calls contains the rest of the
+  // step loop, not just the function body.
   struct timespec t0 {};
-  static long long CpuNs()
+  static long long WallNs()
   {
     struct timespec ts {};
-    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    clock_gettime(CLOCK_MONOTONIC, &ts);
     return static_cast<long long>(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
   }
 
@@ -199,14 +203,14 @@ struct ProcTimer
         }();
         (void)registered;
         active = true;
-        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t0);
+        clock_gettime(CLOCK_MONOTONIC, &t0);
       }
     }
   }
   ~ProcTimer()
   {
     if (!active) return;
-    const long long now = CpuNs();
+    const long long now = WallNs();
     const long long start = static_cast<long long>(t0.tv_sec) * 1000000000LL + t0.tv_nsec;
     AddProcTime(name, static_cast<unsigned long long>(now - start) * Stride());
   }
