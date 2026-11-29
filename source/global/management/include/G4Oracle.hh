@@ -8,6 +8,7 @@
 
 #include <cstdlib>
 #include <chrono>
+#include <ctime>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -152,7 +153,17 @@ struct ProcTimer
 {
   const char* name;
   bool active = false;
-  std::chrono::steady_clock::time_point t0;
+  // Thread CPU time, not wall: on a loaded host wall clock (and even in-call
+  // wall) is dominated by cache contention from other processes, which is what
+  // made step:GPIL swing between 35% and 83%. CLOCK_THREAD_CPUTIME_ID excludes
+  // time the thread spends descheduled.
+  struct timespec t0 {};
+  static long long CpuNs()
+  {
+    struct timespec ts {};
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return static_cast<long long>(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
+  }
 
   static unsigned long long Stride()
   {
@@ -188,16 +199,16 @@ struct ProcTimer
         }();
         (void)registered;
         active = true;
-        t0 = std::chrono::steady_clock::now();
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t0);
       }
     }
   }
   ~ProcTimer()
   {
     if (!active) return;
-    const auto dt = std::chrono::steady_clock::now() - t0;
-    AddProcTime(name, static_cast<unsigned long long>(
-        std::chrono::duration_cast<std::chrono::nanoseconds>(dt).count()) * Stride());
+    const long long now = CpuNs();
+    const long long start = static_cast<long long>(t0.tv_sec) * 1000000000LL + t0.tv_nsec;
+    AddProcTime(name, static_cast<unsigned long long>(now - start) * Stride());
   }
 };
 
